@@ -145,7 +145,6 @@ const currentTabLabel = computed(() => {
   user-select: none;
 }
 
-/* 左侧侧边栏样式 */
 .settings-sidebar {
   width: 190px;
   flex-shrink: 0;
@@ -231,7 +230,6 @@ const currentTabLabel = computed(() => {
   text-overflow: ellipsis;
 }
 
-/* 右侧主面板样式 */
 .settings-main {
   flex: 1;
   min-width: 0;

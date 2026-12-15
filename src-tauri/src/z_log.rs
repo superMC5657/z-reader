@@ -211,7 +211,6 @@ pub fn redact(msg: &str) -> String {
                 None
             };
             out.push_str("***");
-            // 跳过机密值。
             while j < bytes.len() {
                 let c = bytes[j];
                 if Some(c) == quote || is_value_delim(c) {

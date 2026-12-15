@@ -62,12 +62,10 @@ pub fn normalize_item_id(raw: &str) -> Option<String> {
             return Some(hex);
         }
     }
-    // 同时也直接接受 16 位十六进制字符。
     let hex = raw.trim().to_ascii_lowercase();
     if hex.len() == 16 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
         return Some(hex);
     }
-    // 尝试十进制 int64 -> 十六进制格式转换。
     if let Ok(val) = raw.trim().parse::<u64>() {
         return Some(format!("{val:016x}"));
     }

@@ -1060,18 +1060,14 @@ mod tests {
         )
         .unwrap();
 
-        // 按订阅源标记已读
         let count = mark_all_read(&conn, Some("source"), Some(source1.id)).expect("mark by source");
         assert_eq!(count, 1);
 
-        // 按分组标记已读
         let count = mark_all_read(&conn, Some("group"), Some(group.id)).expect("mark by group");
         assert_eq!(count, 1);
 
-        // 全部标记已读（全局）
         let count = mark_all_read(&conn, None, None).expect("mark all read");
         assert_eq!(count, 2);
-        // 行为断言经公共 get_items：未读过滤为空
         let unread = get_items(
             &conn,
             &GetItemsParams {

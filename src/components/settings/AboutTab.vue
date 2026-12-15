@@ -139,7 +139,6 @@ const app = useAppStore()
   line-height: 1.5;
 }
 
-/* 检查更新模块样式 */
 .updater-box {
   margin-top: 1rem;
   width: 100%;

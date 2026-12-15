@@ -139,7 +139,6 @@ mod tests {
         let source2 = insert_source(&conn, "https://example.com/2", "Source 2", None, None)
             .expect("insert source 2");
 
-        // 插入未读文章
         conn.execute(
             "INSERT INTO items (source_id, guid, title, published_at, content, snippet, has_been_read, starred, created_at) VALUES (?1, 'g1', 'Title 1', 100, 'Content', 'Snippet', 0, 0, 100)",
             params![source1.id],
@@ -149,15 +148,12 @@ mod tests {
             params![source2.id],
         ).expect("insert item 2");
 
-        // 按订阅源标记已读
         let count = mark_all_read(&conn, Some("source"), Some(source1.id)).expect("mark by source");
         assert_eq!(count, 1);
 
-        // 按分组标记已读
         let count = mark_all_read(&conn, Some("group"), Some(group.id)).expect("mark by group");
         assert_eq!(count, 1);
 
-        // 全部标记已读（全局）
         let count = mark_all_read(&conn, None, None).expect("mark all read");
         assert_eq!(count, 2);
     }

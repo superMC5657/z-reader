@@ -83,7 +83,6 @@ const shortcutGroups = computed(() => [
   flex-direction: column;
 }
 
-/* 快捷键选项卡样式 */
 .shortcuts-header-bar {
   display: flex;
   align-items: center;

@@ -196,7 +196,6 @@ onMounted(() => {
   flex-direction: column;
 }
 
-/* 云同步选项卡样式 */
 .sync-form {
   display: flex;
   flex-direction: column;

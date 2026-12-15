@@ -220,7 +220,7 @@ pub async fn run_with_cycle(app: &AppHandle, cycle: &str) -> Result<SyncReport, 
         report: &mut report,
     };
 
-    // 1. 推送队列中的本地操作（优先推送，以便后续拉取感知自身变更）
+    // 优先推送队列中的本地操作，以便后续拉取感知自身变更。
     if let Some(n) = with_auth_retry(&mut ctx, "sync push", |auth_owned: String| {
         let s = state.clone();
         let h = http.clone();
@@ -233,7 +233,6 @@ pub async fn run_with_cycle(app: &AppHandle, cycle: &str) -> Result<SyncReport, 
         ctx.report.pushed = n;
     }
 
-    // 2. 同步订阅源列表
     if let Some(n) = with_auth_retry(&mut ctx, "sync subscriptions", |auth_owned: String| {
         let s = state.clone();
         let h = http.clone();
@@ -246,7 +245,6 @@ pub async fn run_with_cycle(app: &AppHandle, cycle: &str) -> Result<SyncReport, 
         ctx.report.subscription_count = n;
     }
 
-    // 3. 增量拉取条目
     if let Some((n, notified)) = with_auth_retry(&mut ctx, "sync pull", |auth_owned: String| {
         let s = state.clone();
         let h = http.clone();

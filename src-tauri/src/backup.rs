@@ -243,7 +243,7 @@ fn rollback_live(
 /// - snapshot-live 失败尽力继续（不阻断恢复）；
 /// - WAL/SHM 删除与 replace→reopen 包进 swap 临界段内；
 /// - 仅 swap 成功才应用 settings 与 favicons；
-/// - swap 失败或 settings 拷贝失败（库已换而配置未换的半完成态不允许存在）
+/// - swap 失败或 settings 写入失败（库已换而配置未换的半完成态不允许存在）
 ///   均走 rollback：rollback→live 拷贝 + reopen + 清 staged/tmp + 返回原 Err；
 /// - favicons 尽力而为：目录创建失败仅记录日志，不影响恢复结果；
 /// - 成功/失败均清理 tmp。
