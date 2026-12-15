@@ -38,9 +38,6 @@ pub struct ParsedFeed {
 
 /// 仅网络阶段：下载并解析订阅源。不持有任何数据库连接引用。
 /// 网络日志行上标记 `cycle=` / `id=`（无周期上下文时传 `""` / `None`）。
-/// Adapter for refresh lifecycle Module: prefer `services::source::fetch_stage` seam; direct use for pre-persist probe and manual favicon fetch.
-/// Internally bundles `cycle`/`source_id` into [`crate::net::RequestContext`]
-/// and sends via the single checked interface [`crate::net::fetch_bytes`].
 pub async fn fetch_and_parse_with(
     client: &reqwest::Client,
     url: &str,
@@ -172,7 +169,6 @@ pub fn parse_feed_data(
 
 /// 仅数据库阶段：插入已解析条目，跳过已存在的 GUID。在插入前对新条目
 /// 应用规则引擎（标记已读 / 加星标 / 隐藏 / 通知）。绝不修改已有数据行。
-/// Adapter for refresh lifecycle Module: prefer `services::source::store_parsed` seam.
 pub fn store(
     conn: &rusqlite::Connection,
     source: &SourceCtx,
@@ -184,7 +180,6 @@ pub fn store(
         notified: Vec::new(),
     };
     for e in &parsed.entries {
-        // 双路共用 Interface：本地路由经 Verdict 模块一次裁决，直接收 has_been_read。
         let verdict = crate::services::article::verdict_for_local(
             engine,
             source.id,
@@ -258,9 +253,6 @@ pub struct FaviconFetchOptions<'a> {
 
 /// 抓取网站图标并在网络日志行上标记 `cycle=`（无周期上下文时传 `""`）。
 /// 网站图标候选请求保持 debug 级别，绝不升为 INFO。
-/// Adapter for refresh lifecycle Module: cycle path via `services::source::store_parsed` seam; manual icon command may call directly.
-/// Internally sends each candidate via the single logged interface
-/// [`crate::net::send_logged`] with [`crate::net::RequestContext::favicon`].
 pub async fn fetch_favicon_with(
     client: &reqwest::Client,
     opts: FaviconFetchOptions<'_>,
@@ -352,8 +344,6 @@ mod tests {
 
     #[test]
     fn test_sniff_image_ext() {
-        // 给定：规范的魔数文件头
-        // 当/那么：识别各有效图片格式，拒绝 SVG 和无效垃圾数据
         assert_eq!(
             sniff_image_ext(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00]),
             Some("png")

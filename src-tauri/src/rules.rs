@@ -245,7 +245,6 @@ pub fn backfill(conn: &Connection, engine: &RuleEngine) -> Result<BackfillStats,
         last_id = rows.last().map(|r| r.id).unwrap_or(last_id);
 
         for r in &rows {
-            // 历史回溯直调 Verdict 模块本地路由：DB 行双源一次裁决，直接收 Verdict，无手写折叠。
             let verdict = crate::services::article::verdict_for_local(
                 Some(engine),
                 r.source_id,
@@ -337,7 +336,7 @@ mod tests {
             crate::db::insert_source(&conn, "https://s.example", "S", None, Some(g.id)).unwrap();
         let s2 = crate::db::insert_source(&conn, "https://t.example", "T", None, None).unwrap();
 
-        // 作用于分组 G 且不区分大小写的标题规则
+        // 不区分大小写的标题规则
         let _r1 = crate::db::create_rule(
             &conn,
             &rule_input(
@@ -424,7 +423,7 @@ mod tests {
         });
         assert!(!out_t.star);
 
-        // 隐藏意味着离开列表；正文纯文本匹配能够穿透 HTML
+        // 隐藏规则命中正文纯文本
         let out_h = engine.evaluate(&ArticleEvalContext {
             source_id: s.id,
             group_id: Some(g.id),
@@ -461,7 +460,6 @@ mod tests {
 
     #[test]
     fn test_backfill_pages_through_thousands() {
-        // 给定：2500 篇文章（跨多个 ID 分页），隔篇匹配
         let conn = Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let s = crate::db::insert_source(&conn, "https://s.example", "S", None, None).unwrap();
@@ -503,10 +501,8 @@ mod tests {
             )
             .unwrap();
         }
-        // 当：执行回溯应用时
         let engine = RuleEngine::load(&conn).unwrap();
         let stats = backfill(&conn, &engine).unwrap();
-        // 那么：恰好匹配的一半被标记，分页过程中无遗漏
         assert_eq!(stats.marked_read, 1250);
         let remaining = crate::db::get_items(
             &conn,

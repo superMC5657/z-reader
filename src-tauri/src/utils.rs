@@ -5,10 +5,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-/// 截取错误消息或文本的首行并限制最大长度为 160 个字符。
-///
-/// 提取第一行（若不存在则为空字符串）并进行首尾空白字符修剪（trim）。
-/// 若修剪后字符数超过 160，则截取前 160 个字符，避免日志过长或跨行。
+/// 截取错误消息或文本的首行（trim 后最多 160 个字符），避免日志过长或跨行。
 pub fn short_reason(s: &str) -> String {
     const MAX_CHARS: usize = 160;
     let first = s.lines().next().unwrap_or("").trim();
@@ -48,8 +45,6 @@ pub fn format_fail_kinds(map: &HashMap<String, usize>) -> String {
 }
 
 /// 确保 URL 带有协议方案前缀，若不含 `"://"` 则默认补全 `"https://"`。
-///
-/// 并在补全前进行首尾空白字符修剪（trim）。
 pub fn ensure_https_scheme(url: &str) -> String {
     let trimmed = url.trim();
     if trimmed.contains("://") {

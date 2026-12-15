@@ -20,9 +20,7 @@ beforeEach(() => {
 })
 
 describe('modal open chain (regression: dialogs must render on first open)', () => {
-  // 2026-10-10 还债：show 机制已删除，Modal 无条件渲染，显隐一律由调用方
-  // 外层 v-if 控制（ConfirmModal 四处调用方均已改 v-if）。
-  // 以下用例把"挂载即有 .modal-mask"锁死（内容经 Teleport 搬到 body）。
+  // Modal 无条件渲染（经 Teleport 挂载到 body），显隐由调用方 v-if 控制。
   it('settings panel renders mask, sidebar and default sources tab', () => {
     const wrapper = mountShell(SettingsPanel)
     expect(document.body.querySelector('.modal-mask')).not.toBeNull()

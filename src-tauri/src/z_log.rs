@@ -326,11 +326,8 @@ mod tests {
 
     #[test]
     fn redact_combined_bearer_and_password() {
-        // 设定：单行同时包含 key=value 形式的机密信息和 Bearer 令牌
         let msg = r#"sync failed password="hunter2" with Bearer s3cr3t-value retry"#;
-        // 操作：进行脱敏（与日志格式闭包对最终每行日志的处理一致）
         let got = redact(msg);
-        // 验证：两处机密均被遮盖，原有结构得到保留
         assert!(got.contains(r#"password="***""#), "{got}");
         assert!(got.contains("Bearer ***"), "{got}");
         assert!(!got.contains("hunter2"), "{got}");

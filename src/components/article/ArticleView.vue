@@ -47,7 +47,6 @@ const displayBody = computed(() => {
   return ''
 })
 
-// 让阅读器 iframe 配色与应用主题保持一致
 const isDark = computed(() => app.isDark)
 
 function escapeHtmlAttr(str: string): string {
@@ -272,7 +271,6 @@ function onIframeLoad(e: Event) {
         </div>
 
         <div class="action-group">
-          <!-- 重新抓取全文 -->
           <button
             class="f-icon-btn reader-action-btn"
             :title="t('item.refetch')"
@@ -286,7 +284,6 @@ function onIframeLoad(e: Event) {
             />
           </button>
 
-          <!-- 在浏览器中打开 -->
           <button
             v-if="item.url"
             class="f-icon-btn reader-action-btn"
@@ -296,7 +293,6 @@ function onIframeLoad(e: Event) {
             <Icon name="open-web" :size="15" />
           </button>
 
-          <!-- 星标收藏 -->
           <StarButton
             class="reader-action-btn"
             :starred="item.starred"
@@ -304,7 +300,6 @@ function onIframeLoad(e: Event) {
             @click="data.toggleStar(item)"
           />
 
-          <!-- 标记为未读 -->
           <button
             class="f-icon-btn reader-action-btn"
             :title="t('item.markUnread')"
@@ -313,7 +308,6 @@ function onIframeLoad(e: Event) {
             <Icon name="circle" :size="15" />
           </button>
 
-          <!-- 切换专注模式 -->
           <button
             class="f-icon-btn reader-action-btn focus-toggle-btn"
             :class="{ 'active-focus': app.isFocusMode }"
@@ -323,7 +317,6 @@ function onIframeLoad(e: Event) {
             <Icon :name="app.isFocusMode ? 'split' : 'focus'" :size="14.5" />
           </button>
 
-          <!-- 关闭文章按钮 -->
           <button
             class="f-icon-btn reader-action-btn close-article-btn"
             :title="t('item.close')"
@@ -359,7 +352,6 @@ function onIframeLoad(e: Event) {
       <p class="loading-sub">{{ t('item.autoFetchingHint') }}</p>
     </div>
 
-    <!-- 阅读器 Iframe -->
     <iframe
       v-else-if="displayBody"
       class="reader-frame"
@@ -368,7 +360,6 @@ function onIframeLoad(e: Event) {
       @load="onIframeLoad"
     ></iframe>
 
-    <!-- 无正文空状态 -->
     <EmptyState
       v-else
       class="empty-reader"

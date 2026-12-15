@@ -32,8 +32,6 @@ const confirmState = ref<{
 })
 
 function requestConfirm(options: ConfirmOptions) {
-  // confirm 不变式的家：validate 归 settings store，persist 经 tauri 适配层，
-  // 这里只拥有确认形态（danger 默认 true + loading 由弹框持有）。
   confirmState.value = {
     show: true,
     title: options.title,
@@ -81,7 +79,6 @@ const currentTabLabel = computed(() => {
 <template>
   <Modal custom-layout extra-wide @close="emit('close')">
     <div class="settings-layout">
-      <!-- 左侧侧边栏 -->
       <aside class="settings-sidebar">
         <div class="settings-sidebar-header">
           <span class="settings-title">{{ t('settings.title') }}</span>
@@ -100,7 +97,6 @@ const currentTabLabel = computed(() => {
         </nav>
       </aside>
 
-      <!-- 右侧主面板 -->
       <main class="settings-main">
         <header class="settings-main-header">
           <span class="settings-current-title">{{ currentTabLabel }}</span>

@@ -213,7 +213,6 @@ async function toggleExpand(gid: number) {
 
 <template>
   <nav class="side-nav">
-    <!-- macOS 窗口红绿灯控制按钮与标题栏 -->
     <div class="nav-header" data-tauri-drag-region>
       <TrafficLights />
       <div class="brand" data-tauri-drag-region>
@@ -224,9 +223,7 @@ async function toggleExpand(gid: number) {
       </div>
     </div>
 
-    <!-- 导航主体 -->
     <div class="nav-body">
-      <!-- 全部文章 -->
       <button
         class="nav-row all"
         :class="{ active: data.scope.type === 'all' }"
@@ -243,7 +240,6 @@ async function toggleExpand(gid: number) {
         <span>FEEDS</span>
       </div>
 
-      <!-- 分组列表 -->
       <template v-for="g in data.groups" :key="g.id">
         <div class="nav-row group" :class="{ active: data.scope.type === 'group' && data.scope.id === g.id }">
           <button class="chevron" @click="toggleExpand(g.id)">
@@ -260,7 +256,6 @@ async function toggleExpand(gid: number) {
           </button>
         </div>
 
-        <!-- 分组内的订阅源 -->
         <template v-if="g.expanded">
           <button
             v-for="s in sourcesOf(g.id)"
@@ -280,7 +275,6 @@ async function toggleExpand(gid: number) {
 
       <div v-if="data.groups.length && ungroupedSources.length" class="divider"></div>
 
-      <!-- 未分组的订阅源 -->
       <button
         v-for="s in ungroupedSources"
         :key="s.id"
@@ -295,7 +289,6 @@ async function toggleExpand(gid: number) {
         <span v-if="s.unread" class="unread-badge">{{ s.unread }}</span>
       </button>
 
-      <!-- 上传自定义图标的隐藏文件输入框 -->
       <input
         ref="iconFileInput"
         type="file"
@@ -304,7 +297,6 @@ async function toggleExpand(gid: number) {
         @change="onIconFileSelected"
       />
 
-      <!-- 空状态 -->
       <EmptyState
         v-if="!data.sources.length"
         icon="rss"
@@ -314,7 +306,6 @@ async function toggleExpand(gid: number) {
       />
     </div>
 
-    <!-- macOS 毛玻璃底栏 -->
     <div class="nav-footer">
       <button class="f-icon-btn action-btn" :title="t('nav.addSource')" @click="$emit('add-source')">
         <Icon name="plus" :size="16" />
@@ -337,7 +328,6 @@ async function toggleExpand(gid: number) {
     </div>
   </nav>
 
-  <!-- 分组操作的 macOS 工作表弹窗 -->
   <Modal v-if="showGroupModal" :title="groupModalTitle" @close="showGroupModal = false">
     <div class="form-field">
       <label class="form-label">{{ t('group.namePlaceholder') }}</label>

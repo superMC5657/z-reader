@@ -190,12 +190,10 @@ pub fn validate_db(db_file: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// WAL/SHM 旁路文件路径（与活跃库同目录）。
 fn wal_path(live: &Path) -> std::path::PathBuf {
     live.with_extension("db-wal")
 }
 
-/// SHM 旁路文件路径（与活跃库同目录）。
 fn shm_path(live: &Path) -> std::path::PathBuf {
     live.with_extension("db-shm")
 }
@@ -204,7 +202,6 @@ fn shm_path(live: &Path) -> std::path::PathBuf {
 fn swap_live(staged: &Path, live: &Path, live_conn: &mut Connection) -> Result<(), String> {
     let _ = std::fs::remove_file(wal_path(live));
     let _ = std::fs::remove_file(shm_path(live));
-    // 同目录重命名/复制是原子操作的关键点；参见 replace_live。
     replace_live(staged, live)?;
     *live_conn = crate::db::open(live)?;
     Ok(())
@@ -239,7 +236,7 @@ fn rollback_live(
     original
 }
 
-/// 无 AppHandle 的 restore 全序 Module：
+/// 原子恢复备份归档（数据库、配置与网站图标）：
 /// stage→validate(staged)→snapshot-live→swap→rollback→settings→favicons。
 ///
 /// - stage 为 `restored_db→staged` 拷贝（锁外）随后重验 staged 副本；
@@ -446,11 +443,8 @@ mod tests {
 
     #[test]
     fn test_scrub_removes_passwords() {
-        // 给定：带有同步和代理凭据的设置
         let raw = r#"{"theme":"dark","proxyPassword":"s3cret","syncAccount":{"provider":"greader","serverUrl":"https://x","username":"u","password":"hunter2"}}"#;
-        // 当：为归档进行脱敏处理时
         let out = scrub_settings_json(raw);
-        // 那么：凭据已被清除，其他所有内容保留为有效 JSON
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v.get("theme").and_then(|v| v.as_str()), Some("dark"));
         assert_eq!(v.get("proxyPassword").and_then(|v| v.as_str()), Some(""));
@@ -479,9 +473,8 @@ mod tests {
 
     #[test]
     fn test_extract_skips_traversal_entries() {
-        // 给定：包含正常文件和路径穿越攻击企图的归档文件
-        // （公开的写入 API 会屏蔽符号链接类型位，因此路径穿越是此处主要的攻击形式；
-        // 跳过符号链接作为深度防御依然生效）
+        // 公开的写入 API 会屏蔽符号链接类型位，因此路径穿越是此处主要的攻击形式；
+        // 跳过符号链接作为深度防御依然生效。
         let dir = temp_dir("traversal");
         let archive = dir.join("evil.zreader.bak");
         {
@@ -494,10 +487,8 @@ mod tests {
             zw.write_all(b"escape").unwrap();
             zw.finish().unwrap();
         }
-        // 当：解压时
         let dest = dir.join("out");
         extract_archive(&archive, &dest).unwrap();
-        // 那么：仅解压合法文件，无文件逃逸到目标目录之外
         assert_eq!(
             std::fs::read_to_string(dest.join("ok.txt")).unwrap(),
             "fine"
@@ -508,7 +499,6 @@ mod tests {
 
     #[test]
     fn restore_full_order_tmp_fixture() {
-        // 给定：live 库（建源/条目）+ 目的地设置/图标目录
         let base = temp_dir("restore-order");
         let live_dir = base.join("live");
         std::fs::create_dir_all(&live_dir).unwrap();
@@ -542,7 +532,6 @@ mod tests {
         let favicon_dir = base.join("favicons");
         std::fs::create_dir_all(&favicon_dir).unwrap();
 
-        // 那么：validate 拒绝垃圾库、缺表库、新版 user_version 库
         let bad = base.join("bad.db");
         std::fs::write(&bad, b"not a database at all").unwrap();
         assert!(validate_db(&bad).is_err());
@@ -558,7 +547,6 @@ mod tests {
         }
         assert!(validate_db(&newer).is_err());
 
-        // 当：用垃圾库归档恢复时（失败路径）
         let live_conn = crate::db::open(&live_path).unwrap();
         let db = tokio::sync::Mutex::new(live_conn);
         let bad_archive = base.join("bad.zreader.bak");
@@ -570,7 +558,6 @@ mod tests {
             &settings_file,
             &favicon_dir,
         ));
-        // 那么：失败、live 不变、tmp 清理
         assert!(err.is_err());
         {
             let guard = db.try_lock().expect("lock");
@@ -581,7 +568,6 @@ mod tests {
         }
         assert!(!live_dir.join("restore-tmp").exists());
 
-        // 给定：成功归档（异构内容 + 设置标记 + 图标）与 WAL/SHM 残留
         let staged_src = base.join("staged.db");
         {
             let c = crate::db::open(&staged_src).unwrap();
@@ -622,7 +608,6 @@ mod tests {
         )
         .unwrap();
 
-        // 当：成功恢复时
         let ok = tauri::async_runtime::block_on(restore_from_archive(
             &good_archive,
             &live_path,
@@ -632,7 +617,6 @@ mod tests {
         ))
         .unwrap();
         assert!(ok.ends_with("good.zreader.bak"));
-        // 那么：live 为新内容、设置/图标落盘、tmp/staged 清理
         {
             let guard = db.try_lock().expect("lock");
             let items =
@@ -673,7 +657,7 @@ mod tests {
         assert_eq!(sw_items.len(), 1);
         assert_eq!(sw_items[0].guid, "new-g1");
 
-        // 当：swap 失败触发回滚时（以缺失 staged 直接驱动回滚 helper）
+        // 以缺失 staged 直接驱动回滚 helper
         let rb_live = base.join("rb-live.db");
         let rb_conn = crate::db::open(&rb_live).unwrap();
         let rb_src =
@@ -729,22 +713,16 @@ mod tests {
 
     #[test]
     fn test_replace_live_swaps_and_preserves_on_error() {
-        // 给定：活跃 DB 文件和暂存替换文件
         let dir = temp_dir("swap");
         let live = dir.join("zreader.db");
         let staged = dir.join("zreader.db.restoring");
         std::fs::write(&live, b"live-data").unwrap();
         std::fs::write(&staged, b"staged-data").unwrap();
-        // 当：进行替换时
         replace_live(&staged, &live).unwrap();
-        // 那么：活跃路径包含暂存的内容
         assert_eq!(std::fs::read(&live).unwrap(), b"staged-data");
 
-        // 给定：暂存文件缺失
-        // 当：尝试执行替换时
         let missing = dir.join("nope.db");
         let before = std::fs::read(&live).unwrap();
-        // 那么：报错且活跃文件未被篡改
         assert!(replace_live(&missing, &live).is_err());
         assert_eq!(std::fs::read(&live).unwrap(), before);
         let _ = std::fs::remove_dir_all(&dir);
@@ -752,8 +730,7 @@ mod tests {
 
     #[test]
     fn restore_settings_failure_rolls_back_db() {
-        // 给定：live 库（含条目）+ 合法归档（异构库 + settings）。
-        // settings_file 指向目录（fs::copy 必然失败），settings 阶段失败必须整体回滚。
+        // settings_file 指向目录使 fs::write 必然失败，验证 settings 阶段失败必须整体回滚。
         let base = temp_dir("restore-settings-rb");
         let live_dir = base.join("live");
         std::fs::create_dir_all(&live_dir).unwrap();
@@ -782,7 +759,7 @@ mod tests {
         )
         .unwrap();
         drop(live_conn);
-        // settings 目标是目录：拷贝必然失败
+        // settings 目标是目录：写入必然失败
         let settings_file = base.join("settings.json");
         std::fs::create_dir_all(&settings_file).unwrap();
         let favicon_dir = base.join("favicons");
@@ -821,7 +798,6 @@ mod tests {
         let live_conn = crate::db::open(&live_path).unwrap();
         let db = tokio::sync::Mutex::new(live_conn);
 
-        // 当：swap 成功后 settings 拷贝失败时
         let err = tauri::async_runtime::block_on(restore_from_archive(
             &archive,
             &live_path,
@@ -829,7 +805,6 @@ mod tests {
             &settings_file,
             &favicon_dir,
         ));
-        // 那么：整体失败，且 live 库回滚为恢复前内容，tmp/staged 清理
         assert!(err.is_err());
         {
             let guard = db.try_lock().expect("lock");
@@ -846,7 +821,6 @@ mod tests {
 
     #[test]
     fn restore_favicon_failure_is_best_effort() {
-        // 给定：live 库 + 含 settings 与 favicons 的合法归档。
         // favicon_dir 位于普通文件之下 → create_dir_all 必然失败，
         // 恢复整体仍须成功（favicon 尽力而为，不回滚）。
         let base = temp_dir("restore-favicon-be");
@@ -920,7 +894,6 @@ mod tests {
         let live_conn = crate::db::open(&live_path).unwrap();
         let db = tokio::sync::Mutex::new(live_conn);
 
-        // 当：favicon 目录无法创建时恢复
         let ok = tauri::async_runtime::block_on(restore_from_archive(
             &archive,
             &live_path,
@@ -928,7 +901,6 @@ mod tests {
             &settings_file,
             &favicon_dir,
         ));
-        // 那么：整体成功，库与 settings 均已更新（favicon 仅日志）
         assert!(ok.is_ok());
         {
             let guard = db.try_lock().expect("lock");
@@ -946,7 +918,7 @@ mod tests {
 
     #[test]
     fn restore_clears_secrets_and_scrubs_plaintext() {
-        // 给定：本机残留 sidecar + 含明文密码的 legacy 归档 settings
+        // 本机残留 sidecar + 含明文密码的 legacy 归档 settings
         // （绕过 write_archive 的打包期 scrub，模拟旧版备份）。
         // 恢复后必须：inline 明文被清洗、sidecar 被删除、load() 不再水合出密码。
         let base = temp_dir("restore-secrets");
@@ -1033,7 +1005,6 @@ mod tests {
         let live_conn = crate::db::open(&live_path).unwrap();
         let db = tokio::sync::Mutex::new(live_conn);
 
-        // 当：恢复时
         let ok = tauri::async_runtime::block_on(restore_from_archive(
             &archive,
             &live_path,
@@ -1043,7 +1014,6 @@ mod tests {
         ));
         assert!(ok.is_ok());
 
-        // 那么：inline 明文被清洗、sidecar 被删除、load() 无凭据水合
         let raw = std::fs::read_to_string(&settings_file).unwrap();
         assert!(!raw.contains("legacy-pass") && !raw.contains("legacy-proxy"));
         assert!(raw.contains("restored"));
@@ -1060,7 +1030,6 @@ mod tests {
 
     #[test]
     fn restore_keeps_secrets_when_settings_absent() {
-        // 给定：本机 sidecar 存在 + 归档不含 settings.json
         let base = temp_dir("restore-no-settings");
         let live_dir = base.join("live");
         std::fs::create_dir_all(&live_dir).unwrap();
@@ -1127,7 +1096,6 @@ mod tests {
         let live_conn = crate::db::open(&live_path).unwrap();
         let db = tokio::sync::Mutex::new(live_conn);
 
-        // 当：恢复时
         let ok = tauri::async_runtime::block_on(restore_from_archive(
             &archive,
             &live_path,
@@ -1135,7 +1103,6 @@ mod tests {
             &settings_file,
             &favicon_dir,
         ));
-        // 那么：库已换新，但 settings 与 sidecar 原样保留（二者是配套状态）
         assert!(ok.is_ok());
         {
             let guard = db.try_lock().expect("lock");

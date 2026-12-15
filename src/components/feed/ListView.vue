@@ -25,24 +25,20 @@ const app = useAppStore()
       @click="emit('select', item)"
       @contextmenu.prevent="emit('context', $event, item)"
     >
-      <!-- 未读指示小圆点 -->
       <div class="unread-slot">
         <span v-if="!item.hasBeenRead" class="unread-dot"></span>
       </div>
 
-      <!-- 主要内容区域 -->
       <div class="row-main">
         <h3 class="title" v-html="highlightText(item.title, data.search)"></h3>
         <p v-if="item.snippet" class="snippet" v-html="highlightText(item.snippet, data.search)"></p>
       </div>
 
-      <!-- 元数据与发布源 -->
       <div class="meta">
         <span class="source">{{ data.sourceById(item.sourceId)?.title }}</span>
         <span class="time">{{ formatTime(item.publishedAt) }}</span>
       </div>
 
-      <!-- 星标按钮 -->
       <StarButton
         :starred="item.starred"
         :size="14"

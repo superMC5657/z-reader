@@ -373,7 +373,6 @@ fn default_ui_scale() -> f64 {
     100.0
 }
 
-/// 是否允许第三方网站图标查询的默认值。
 fn default_favicon_third_party() -> bool {
     true
 }

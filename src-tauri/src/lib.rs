@@ -175,13 +175,9 @@ async fn background_refresh(app: tauri::AppHandle) {
 }
 
 /// 刷新周期中允许的最大并发订阅源抓取数。
-/// 唯一出处为刷新生命周期 Module 的 [`crate::services::source::REFRESH_CONCURRENCY`]。
 const REFRESH_CONCURRENCY: usize = crate::services::source::REFRESH_CONCURRENCY;
 
-/// 单个刷新任务的数据（事件所需最小字段 + 业务输入）；不携带 `AppHandle`/`background`，
-/// 生命周期渗漏由调用方显式参数承担。
-/// 本 struct 仅为单入口分流循环的事件 Seam 载体；业务上下文经由刷新 Module 的
-/// `RefreshSingleSourceContext` Interface 进入，抓取/存库/图标均走 Module Seam（Adapter 不直连）。
+/// 单个刷新任务的输入数据（不含 `AppHandle` 与 `background` 标志）。
 struct RefreshTask {
     id: i64,
     group_id: Option<i64>,
@@ -194,10 +190,7 @@ struct RefreshTask {
     allow_third_party: bool,
 }
 
-/// 刷新单个订阅源：刷新 Module 单源 Interface 的事件 Seam 薄包装。
-/// 业务委托 `services::source` 两段式流程（抓取段 + 存库段，含分段耗时日志）；
-/// 本函数仅负责前端 `fetch-progress` 事件收发；业务错误绝不向上抛出，
-/// 错误会记录在该源的数据行并通过结果返回。
+/// 刷新单个订阅源并发送 `fetch-progress` 事件；业务错误记录在数据源行并通过结果返回，不向上抛出。
 async fn refresh_one_source(
     app: tauri::AppHandle,
     task: RefreshTask,
@@ -262,8 +255,6 @@ async fn refresh_one_source(
 /// 存储条目、刷新缺失的站点图标、应用保留策略并同步托盘红点徽标。向前端发送 fetch-progress / fetch-done 事件。
 ///
 /// `background` = 定时器触发：不发送单源进度事件，并在有新文章（或规则命中“通知”）到达时发出聚合的桌面通知。
-/// 单入口分流（ADR-0002）：本地 SQLite 为 UI 唯一数据源；周期决策收归刷新 Module 的单一 Interface，
-/// 本函数仅保留 cycle 生成、分流、fan-out 事件 Adapter、托盘/通知 Adapter 与单行周期日志。
 pub async fn refresh_all_sources(
     app: tauri::AppHandle,
     ids: Option<Vec<i64>>,
@@ -318,9 +309,7 @@ pub async fn refresh_all_sources(
         let feed_count = targets.len();
         log::info!("refresh start cycle={cycle} mode={mode} sync=false feeds={feed_count}");
 
-        // 有界并发刷新：bound=6 semaphore + JoinSet fan-out/fan-in。
         let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(REFRESH_CONCURRENCY));
-        // Fan-out Adapter over refresh Module per-source Interface; bound canonical in Module.
         let mut set = tokio::task::JoinSet::new();
         for t in targets {
             let permit = sem
@@ -373,11 +362,8 @@ pub async fn refresh_all_sources(
         (total_new, failures, notified, feed_count, fail_kinds)
     };
 
-    // 保留策略清理委托存储服务；阈值语义不变：删除数严格大于 200 时执行 VACUUM。
-    // 计数收敛为单行输出：仅在确实有行被删除时输出 info 级别日志（均由服务内部完成）。
     {
         let conn = state.db.lock().await;
-        // Retention via refresh Module seam (threshold 200 baked in); storage is Adapter.
         crate::services::source::apply_refresh_retention(
             &conn,
             settings.retention_days,
@@ -437,7 +423,6 @@ mod tests {
 
     #[test]
     fn merge_outcome_folds_totals() {
-        // 设定：混合包含成功、触发通知以及失败的单源刷新结果
         let outcomes = vec![
             SourceRefreshOutcome {
                 inserted: 3,
@@ -458,7 +443,6 @@ mod tests {
                 error_kind: None,
             },
         ];
-        // 操作：汇总折叠
         let (mut total, mut failures, mut notified) = (0usize, 0usize, Vec::new());
         let mut fail_kinds: std::collections::HashMap<String, usize> =
             std::collections::HashMap::new();
@@ -471,7 +455,6 @@ mod tests {
                 out,
             );
         }
-        // 验证：新增数求和，失败数统计，文章标题按顺序拼接
         assert_eq!(total, 5);
         assert_eq!(failures, 1);
         assert_eq!(
@@ -483,7 +466,6 @@ mod tests {
 
     #[test]
     fn merge_outcome_mixes_fail_kinds() {
-        // 给定：多类失败混合（含缺省 other）
         let outcomes = vec![
             SourceRefreshOutcome {
                 inserted: 0,
@@ -516,7 +498,6 @@ mod tests {
                 error_kind: Some("timeout".into()),
             },
         ];
-        // 当：折叠时
         let (mut total, mut failures, mut notified) = (0usize, 0usize, Vec::new());
         let mut fail_kinds: std::collections::HashMap<String, usize> =
             std::collections::HashMap::new();
@@ -529,7 +510,6 @@ mod tests {
                 out,
             );
         }
-        // 那么：计数与分类明细正确
         assert_eq!(total, 1);
         assert_eq!(failures, 4);
         assert_eq!(notified, vec!["x".to_string()]);
@@ -561,15 +541,12 @@ mod tests {
 
     #[test]
     fn build_targets_maps_all_and_subset() {
-        // 给定：三源
         let all = vec![
             mock_source(1, None, "https://a.example/feed", None),
             mock_source(2, Some(7), "https://b.example/feed", Some("/f.png")),
             mock_source(3, None, "https://c.example/feed", None),
         ];
-        // 当：全量时
         let full = build_targets(&all, None);
-        // 那么：保持输入顺序全映射
         assert_eq!(
             full,
             vec![
@@ -593,9 +570,7 @@ mod tests {
                 },
             ]
         );
-        // 当：ids 子集时
         let sub = build_targets(&all, Some(&[3, 1]));
-        // 那么：仅命中子集并保持源顺序
         assert_eq!(
             sub,
             vec![
@@ -613,7 +588,6 @@ mod tests {
                 },
             ]
         );
-        // 当：空子集时
         assert!(build_targets(&all, Some(&[])).is_empty());
     }
 

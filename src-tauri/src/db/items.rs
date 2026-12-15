@@ -1,8 +1,8 @@
 //! 文章条目持久化 Module：查询/写入/保留/整理的唯一 cohesive interface（ADR-0002）。
 //!
 //! 本模块拥有条目域的全部深度：查询（`get_items` 经 FTS5 + LIKE 回退）、
-//! 写入（`insert_item` 新建、`upsert_remote_item` 远端对齐）、保留（`cleanup_retention`）
-//! 与整理（`vacuum`；含 Monotonic Hidden `CASE` 与 FTS/LIKE 回退）。
+//! 写入（`insert_item` 新建、`upsert_remote_item` 远端对齐与 Monotonic Hidden `CASE`）、
+//! 保留（`cleanup_retention`）与整理（`vacuum`）。
 //! `db.rs` 仅为窄 re-export 壳（flat `crate::db::X`），深度均收敛于此。
 //! 本地 SQLite 为 UI 唯一数据源（ADR-0002 local-SQLite-sole-UI-source）。
 
@@ -94,7 +94,6 @@ pub fn get_items(
 }
 
 /// 构建安全的 FTS5 MATCH 表达式：每个空格分词均被双引号包裹，并用 AND 连接。
-/// 私有实现细节（cohesive interface 内部）：外部仅经 `get_items` 行为进入，绝不直调。
 fn fts_match_query(q: &str) -> Option<String> {
     let tokens: Vec<String> = q
         .split_whitespace()
@@ -107,8 +106,7 @@ fn fts_match_query(q: &str) -> Option<String> {
     }
 }
 
-/// FTS 尝试 + LIKE 回退的内部实现：`allow_fts` 仅为 `get_items` 的内部开关，
-/// 私有实现细节（cohesive interface 内部）。
+/// FTS 尝试 + LIKE 回退的内部实现。
 fn get_items_impl(
     conn: &Connection,
     p: &crate::models::GetItemsParams,
@@ -322,13 +320,6 @@ pub fn vacuum(conn: &Connection) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// 插入或对齐单篇远端文章。匹配顺序：优先按远端 ID，其次按 (source, url)
-/// 匹配在绑定同步前已从本地抓取的数据行。调用方标志位须来自
-/// `services::article::verdict_for_remote` 的一次裁决（单一推导入口，hide→已读
-/// 折叠与服务端 OR 已在模块内完成）。匹配成功时远端已读/加星状态
-/// 将覆盖本地（服务端优先 / LWW 规则），规则加星在其上叠加；隐藏单调只置1不清0
-///（`hidden=CASE WHEN ?3<>0 THEN 1 ELSE hidden END`，quiet 重放不回清）；若未匹配则插入新数据行。
-/// 若创建了新数据行则返回 true。
 pub struct RemoteItemUpsert<'a> {
     pub remote_id: &'a str,
     pub source_id: i64,
@@ -345,6 +336,13 @@ pub struct RemoteItemUpsert<'a> {
     pub hidden: bool,
 }
 
+/// 插入或对齐单篇远端文章。匹配顺序：优先按远端 ID，其次按 (source, url)
+/// 匹配在绑定同步前已从本地抓取的数据行。调用方标志位须来自
+/// `services::article::verdict_for_remote` 的一次裁决（hide→已读
+/// 折叠与服务端 OR 已在模块内完成）。匹配成功时远端已读/加星状态
+/// 将覆盖本地（服务端优先 / LWW 规则），规则加星在其上叠加；隐藏单调只置1不清0
+/// （`hidden=CASE WHEN ?3<>0 THEN 1 ELSE hidden END`，quiet 重放不回清）；若未匹配则插入新数据行。
+/// 若创建了新数据行则返回 true。
 pub fn upsert_remote_item(conn: &Connection, r: &RemoteItemUpsert) -> Result<bool, String> {
     let mut existing: Option<i64> = conn
         .query_row(
@@ -457,8 +455,6 @@ mod tests {
             )
             .unwrap();
         }
-        // 给定：按时间从新到旧排序（published_at 5..1）
-        // 当：以每页 2 条经公共 get_items 分页获取时
         let page = |offset| {
             get_items(
                 &conn,
@@ -471,7 +467,6 @@ mod tests {
             .unwrap()
         };
         let (p0, p1, p2) = (page(0), page(2), page(4));
-        // 那么：各页平铺完整列表，无重叠且无遗漏
         let ids = |v: Vec<crate::models::Item>| v.into_iter().map(|i| i.guid).collect::<Vec<_>>();
         assert_eq!(ids(p0), vec!["g5".to_string(), "g4".to_string()]);
         assert_eq!(ids(p1), vec!["g3".to_string(), "g2".to_string()]);
@@ -503,9 +498,8 @@ mod tests {
         )
         .unwrap();
 
-        // 给定：FTS 路径不可用（缺失索引模拟 MATCH 真实拒绝）
+        // 缺失索引模拟 MATCH 拒绝，验证回退到 LIKE 后作者/摘要/正文/标题仍命中
         conn.execute("DROP TABLE items_fts", []).unwrap();
-        // 当/那么：公共 get_items 经 warn 后回退到 LIKE，作者/摘要/正文/标题均命中
         for q in ["Austen", "unique-summary-xyz", "boring", "plain"] {
             let found = get_items(
                 &conn,
@@ -771,8 +765,7 @@ mod tests {
         )
         .unwrap();
 
-        // 给定：FTS 引号转义使任何用户输入都无法破坏 MATCH（见上），
-        // 以缺失索引模拟 MATCH 真实拒绝；公共路径经 warn 后回退到 LIKE，结果正确
+        // 缺失索引模拟 MATCH 拒绝，验证回退到 LIKE 后结果正确
         conn.execute("DROP TABLE items_fts", []).unwrap();
         let found = get_items(
             &conn,

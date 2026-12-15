@@ -91,7 +91,7 @@ function clampInt(n: unknown, min: number, max: number): number | undefined {
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
-/** 与原 AppTab 内联语义逐值等价：空/NaN/0 回落 30，下限钳到 1。 */
+/** 抓取间隔归一化：空/NaN/0 回落 30 分钟，下限钳到 1。 */
 function normalizeFetchInterval(v: unknown): number {
   const raw = Number(v)
   if (!Number.isFinite(raw) || raw === 0) return 30
@@ -162,7 +162,7 @@ export function normalizeSettingsPatch(p: Partial<Settings>): Partial<Settings> 
   return out
 }
 
-/** 同步登录表单的形状校验（与原 SyncTab 内联判定逐值等价，文案 key 不变）。 */
+/** 校验同步登录表单必填项是否非空。 */
 export function validateSyncLoginInput(input: {
   serverUrl: string
   username: string

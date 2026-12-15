@@ -159,8 +159,6 @@ mod tests {
 
     #[test]
     fn normalize_unifies_variants() {
-        // 给定：同一订阅源的文本变体
-        // 当/那么：全部规范化为相同字符串
         let a = normalize_feed_url("https://Example.COM/feed.xml/");
         let b = normalize_feed_url("https://example.com/feed.xml");
         let c = normalize_feed_url("example.com/feed.xml");
@@ -171,7 +169,6 @@ mod tests {
 
     #[test]
     fn nested_folders_keep_structure_and_dedup() {
-        // 给定：两层文件夹外加一个带末尾斜杠的重复 URL
         let conn = mem_db();
         let doc = r#"<?xml version="1.0" encoding="UTF-8"?>
 <opml version="2.0"><head><title>subs</title></head><body>
@@ -180,9 +177,7 @@ mod tests {
 <outline text="Tech" xmlUrl="https://a.example/feed.xml/"/>
 <outline text="Loose" xmlUrl="https://c.example/feed"/>
 </body></opml>"#;
-        // 当：导入时
         let r = import(&conn, doc).unwrap();
-        // 那么：各层文件夹转为分组，订阅源成功导入，斜杠变体被去重
         assert_eq!(r.groups_added, 2);
         assert_eq!(r.sources_added, 3);
         assert_eq!(r.sources_existing, 1);

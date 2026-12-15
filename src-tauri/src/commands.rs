@@ -40,9 +40,7 @@ fn enqueue_sync_action(
     Ok(())
 }
 
-/// 将 mark_all_read 作用域解析为远端数据流（纯，无 DB/锁；remote 查询留 Adapter）。
-/// all/缺省 → reading-list；source/group 取对应非空 remote；缺失/空/未知 → None 跳过入队。
-/// 从未同步的分组（无 remote）与空 remote_id 皆为 None。
+/// 将 mark_all_read 作用域解析为远端数据流；从未同步的分组与空 remote_id 返回 None 以跳过入队。
 fn resolve_mark_all_stream(
     scope: Option<&str>,
     source_remote: Option<&str>,
@@ -103,7 +101,6 @@ pub async fn set_group_expanded(
 }
 
 /// 通过抓取订阅源以验证 URL，随后持久化该订阅源及其文章条目。
-/// Pre-persist probe uses feed Adapter directly (no source id yet); persist reuses refresh Module store_parsed seam.
 #[tauri::command]
 pub async fn add_source(
     app: AppHandle,
@@ -358,7 +355,6 @@ pub async fn mark_all_read(
     let conn = state.db.lock().await;
     db::mark_all_read(&conn, scope.as_deref(), scope_id)?;
     if acct.as_ref().is_some_and(|a| a.provider == "greader") {
-        // DB 查 remote_id 留 Adapter；纯解析交 resolve_mark_all_stream。
         // 仅上报服务端已知的数据流（remote_id）；
         // 为从未同步过的分组伪造标签流会导致推送无效目标。
         let source_remote = match scope.as_deref() {
@@ -620,7 +616,6 @@ pub async fn sync_login(
     })?;
 
     let path = settings_io::settings_path(&app)?;
-    // subscriptions 成功后才 save（顺序收 Module）。
     crate::services::sync_auth::complete_login(&path, acct)?;
     Ok(subs.len())
 }
@@ -630,7 +625,6 @@ pub async fn sync_login(
 #[tauri::command]
 pub async fn sync_logout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let path = settings_io::settings_path(&app)?;
-    // 全序收 Module：save(None)→clear_sync_secret→clear_session→queue_clear。
     {
         let conn = state.db.lock().await;
         crate::services::sync_auth::apply_logout(&path, &conn, || {
@@ -657,9 +651,7 @@ pub async fn sync_status(state: State<'_, AppState>) -> Result<serde_json::Value
     }))
 }
 
-/// 手动执行一次同步周期。
-/// Manual sync entry; refresh single-entry split (ADR-0002) stays in `refresh_all_sources`.
-/// Post-cycle retention reuses refresh Module seam; push-first per ADR-0002.
+/// 手动执行一次同步周期，并应用保留策略与托盘刷新。
 #[tauri::command]
 pub async fn sync_now(
     app: AppHandle,
@@ -671,7 +663,6 @@ pub async fn sync_now(
     let settings = settings_io::load(&settings_io::settings_path(&app)?);
     {
         let conn = state.db.lock().await;
-        // Retention via refresh Module seam (threshold 200 baked in); storage is Adapter.
         crate::services::source::apply_refresh_retention(
             &conn,
             settings.retention_days,
@@ -847,7 +838,7 @@ async fn export_backup_inner(app: AppHandle, state: &AppState) -> Result<Option<
     .await
     .map_err(|e| e.to_string())?;
     let Some(target) = target else {
-        return Ok(None); // 对话框已取消
+        return Ok(None);
     };
     let out_path = target.into_path().map_err(|e| e.to_string())?;
 
@@ -908,11 +899,10 @@ async fn import_backup_inner(app: AppHandle, state: &AppState) -> Result<Option<
     .await
     .map_err(|e| e.to_string())?;
     let Some(picked) = picked else {
-        return Ok(None); // 对话框已取消
+        return Ok(None);
     };
     let archive_path = picked.into_path().map_err(|e| e.to_string())?;
 
-    // 全序收 backup Module（无 AppHandle）：stage→validate→snapshot→swap→rollback→settings→favicons。
     let db_path = state.db_path.clone();
     let settings_file = settings_io::settings_path(&app)?;
     let fav_dir = favicon_dir(&app)?;
@@ -977,7 +967,6 @@ mod tests {
     #[test]
     fn resolve_mark_all_stream_matrix() {
         let reading = crate::greader::STREAM_READING_LIST;
-        // 缺省与 all → reading-list
         assert_eq!(
             resolve_mark_all_stream(None, None, None).as_deref(),
             Some(reading)
@@ -986,12 +975,10 @@ mod tests {
             resolve_mark_all_stream(Some("all"), None, None).as_deref(),
             Some(reading)
         );
-        // 未知 scope → None
         assert_eq!(
             resolve_mark_all_stream(Some("bogus"), Some("feed/1"), Some("g")),
             None
         );
-        // source：有/无/空
         assert_eq!(
             resolve_mark_all_stream(Some("source"), Some("feed/7"), None).as_deref(),
             Some("feed/7")
@@ -1001,14 +988,12 @@ mod tests {
             resolve_mark_all_stream(Some("source"), Some(""), None),
             None
         );
-        // group：有/无/空（从未同步组无 remote → None 跳过入队）
         assert_eq!(
             resolve_mark_all_stream(Some("group"), None, Some("user/-/label/G")).as_deref(),
             Some("user/-/label/G")
         );
         assert_eq!(resolve_mark_all_stream(Some("group"), None, None), None);
         assert_eq!(resolve_mark_all_stream(Some("group"), None, Some("")), None);
-        // source 忽略 group 侧，group 忽略 source 侧
         assert_eq!(
             resolve_mark_all_stream(Some("source"), Some("feed/7"), Some("user/-/label/G"))
                 .as_deref(),
@@ -1023,7 +1008,6 @@ mod tests {
 
     #[test]
     fn enqueue_skips_missing_remote_and_counts() {
-        // 给定：内存库，本地源（无 remote）+ 远端条目
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let local =
@@ -1083,7 +1067,6 @@ mod tests {
             username: "u".into(),
             password: "p".into(),
         });
-        // 当：批量入队时
         enqueue_sync_action(
             &conn,
             &acct,
@@ -1091,11 +1074,9 @@ mod tests {
             SyncAction::MarkRead,
         )
         .unwrap();
-        // 那么：仅远端计入，主流程 Ok（静默跳过本地）
         assert_eq!(crate::db::queue_len(&conn).unwrap(), 1);
         let q = crate::db::queue_fetch(&conn, 10).unwrap();
         assert_eq!(q[0].target, "00000000175c6d3b");
-        // 纯本地模式直接跳过
         enqueue_sync_action(&conn, &None, &[with_remote], SyncAction::Star).unwrap();
         assert_eq!(crate::db::queue_len(&conn).unwrap(), 1);
     }
@@ -1104,7 +1085,6 @@ mod tests {
     fn scope_display_fromstr_roundtrip() {
         use crate::models::RuleSourceScope;
         use std::str::FromStr;
-        // 往返：all / source:7 / group:9
         assert_eq!(
             RuleSourceScope::from_str("all").unwrap(),
             RuleSourceScope::All
@@ -1120,7 +1100,6 @@ mod tests {
             RuleSourceScope::Group(9)
         );
         assert_eq!(RuleSourceScope::Group(9).to_string(), "group:9");
-        // 非法串 Err
         assert!(RuleSourceScope::from_str("bogus").is_err());
         assert!(RuleSourceScope::from_str("source:x").is_err());
         assert!(RuleSourceScope::from_str("").is_err());

@@ -11,11 +11,6 @@
 /// 2. 若删除的文章总数**严格大于** `vacuum_threshold`，则触发 SQLite `VACUUM`
 ///    整理数据库空间（后台刷新/同步传 `200`，手动立即清理传 `0`）；
 /// 3. 返回本次清理删除的文章总数；清理失败时记录 warn 并返回 `0`。
-///
-/// Retention seam Adapter: refresh cycle enters via `services::source::apply_refresh_retention` (threshold 200);
-/// manual cleanup enters directly with threshold 0.
-/// 存储入口经窄壳 flat `crate::db::{cleanup_retention, vacuum}` 进入条目 cohesive interface
-///（`db::items` 拥有查询/upsert/保留/整理全部深度）。
 pub fn run_retention_policy(
     conn: &rusqlite::Connection,
     days: u32,

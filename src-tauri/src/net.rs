@@ -490,8 +490,6 @@ mod tests {
 
     #[test]
     fn validate_proxy_rejects_bad_manual_url() {
-        // 给定：手动模式且 URL 存在拼写错误
-        // 当/那么：验证失败，而非静默回退到直连
         assert!(validate_proxy(&settings("manual", "not a url")).is_err());
         assert!(validate_proxy(&settings("manual", "")).is_err());
         assert!(validate_proxy(&settings("manual", "http://127.0.0.1:7890")).is_ok());
@@ -518,18 +516,14 @@ mod tests {
 
     #[test]
     fn classify_error_auth_token_boundary() {
-        // 给定：独立 token 的鉴权信号
-        // 当/那么：归为 auth（fail_kinds 汇总语义不变）
         assert_eq!(classify_error("auth failed: HTTP 401"), "auth");
         assert_eq!(classify_error("Auth=BadAuthentication"), "auth");
         assert_eq!(classify_error("HTTP 403"), "auth");
         assert_eq!(classify_error("unauthorized"), "auth");
         assert_eq!(classify_error("Forbidden"), "auth");
-        // 给定：含 auth 子串但非独立 token 的词
-        // 那么：不归为 auth
+        // 含 auth 子串但非独立 token 的词不归为 auth
         assert_eq!(classify_error("author Alice not found"), "other");
         assert_eq!(classify_error("oauth handshake timed out"), "timeout");
-        // 其他分支保持原样
         assert_eq!(classify_error("connection reset by peer"), "connect");
         assert_eq!(classify_error("HTTP 503"), "http_5xx");
         assert_eq!(classify_error("HTTP 404"), "http_4xx");
@@ -539,8 +533,6 @@ mod tests {
 
     #[test]
     fn request_log_shape_and_fields() {
-        // 给定：带周期与源 ID 的请求起始
-        // 当：构造 RequestLog 时（不断言网络，只测形状/字段）
         let log = RequestLog::start_with(
             "feed",
             "GET",
@@ -548,7 +540,6 @@ mod tests {
             "abc12345",
             Some(7),
         );
-        // 那么：字段齐备且脱敏（绝不含凭据原文）
         assert_eq!(log.kind, "feed");
         assert_eq!(log.method, "GET");
         assert_eq!(log.host, "example.com");
@@ -556,7 +547,6 @@ mod tests {
         assert!(log.path.contains("token=***"));
         assert_eq!(log.cycle, "abc12345");
         assert_eq!(log.source_id, Some(7));
-        // 给定：无周期上下文
         let bare = RequestLog::start_with("sync", "POST", "https://x.example/api", "", None);
         assert_eq!(bare.cycle, "");
         assert_eq!(bare.source_id, None);
@@ -565,15 +555,12 @@ mod tests {
 
     #[test]
     fn request_context_constructors_thread_to_log() {
-        // 给定：各构造器携带的 kind/cycle/source_id
-        // 当：经 start_ctx 建日志时
         let ctx = RequestContext::sync("cyc12345");
         assert_eq!(
             (ctx.kind, ctx.cycle, ctx.source_id),
             ("sync", "cyc12345", None)
         );
         let log = RequestLog::start_ctx(ctx, "GET", "https://x.example/api");
-        // 那么：字段与 start_with 等价
         assert_eq!((log.kind, log.method), ("sync", "GET"));
         assert_eq!(log.cycle, "cyc12345");
         assert_eq!(log.source_id, None);

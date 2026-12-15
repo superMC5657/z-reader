@@ -170,14 +170,10 @@ mod tests {
 
     #[test]
     fn save_redacts_json_and_load_hydrates() {
-        // 给定：带有凭据的设置
         let path = temp_settings("roundtrip");
-        // 当：保存时
         save(&path, &settings_with_secrets()).unwrap();
-        // 那么：磁盘上的 JSON 不包含任何凭据…
         let raw = std::fs::read_to_string(&path).unwrap();
         assert!(!raw.contains("hunter2") && !raw.contains("s3cret"));
-        // …同时 load() 仍能从附随的密钥文件中读取它们
         let loaded = load(&path);
         assert_eq!(loaded.sync_account.as_ref().unwrap().password, "hunter2");
         assert_eq!(loaded.proxy_password, "s3cret");

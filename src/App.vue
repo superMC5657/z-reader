@@ -189,7 +189,6 @@ onBeforeUnmount(() => {
     @close="data.selectedItem = null; data.selectedId = null"
   >
     <template #left>
-      <!-- 左侧上一篇按钮 -->
       <button
         class="focus-nav-btn prev-btn"
         :class="{ disabled: !hasPrevArticle }"
@@ -204,7 +203,6 @@ onBeforeUnmount(() => {
     <ArticleView is-focus-modal />
 
     <template #right>
-      <!-- 右侧下一篇按钮 -->
       <button
         class="focus-nav-btn next-btn"
         :class="{ disabled: !hasNextArticle }"

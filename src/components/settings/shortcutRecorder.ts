@@ -33,7 +33,7 @@ export interface RecordableKeyEvent {
 
 /**
  * 快捷键录制状态机：start 进入录制并注册一次性全局监听，
- * onRecordKeydown 归一化后回调查找调用方落盘，自己退出录制态。
+ * onRecordKeydown 归一化后回调调用方落盘，并退出录制态。
  */
 export function createShortcutRecorder(onCommit: (actionKey: string, key: string) => void) {
   const recordingAction = ref<string | null>(null)

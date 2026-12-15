@@ -53,7 +53,6 @@ async function exportOpml() {
 const backingUp = ref(false)
 
 function askRestore() {
-  // 恢复确认走面板全局 ConfirmModal（面板内与删源/删规则同一确认面）。
   requestDestructiveConfirm(requestConfirm, {
     title: t('settings.data.restore'),
     message: t('settings.data.confirmRestore'),
@@ -121,7 +120,6 @@ async function doImportBackup() {
       </div>
     </div>
 
-    <!-- 完整备份与恢复 -->
     <div class="grouped-inset-box">
       <div class="grouped-inset-row">
         <div class="label-box">

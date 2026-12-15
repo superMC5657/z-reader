@@ -344,21 +344,7 @@ async fn push_queue(
     Ok(pushed_ids.len())
 }
 
-// ==================== 拉取管线 Fetch 缝合 ====================
-//
-// Pull 模块拥有完整拉取管线：stream_map → ids → contents → verdict → upsert → cursor，
-// 网络抓取收敛到 `PullFetch` 一个注入点：
-// - live 适配器 `LivePullFetch`：对 `greader::{subscriptions_with, stream_ids_with, contents_with}`
-//   的薄委托；纯解析 `parse_*` / `normalize_item_id` 在 greader 协议层，
-//   ADR-0002“协议层与引擎分离”。
-// - fixture 适配器（`#[cfg(test)] FixturePullFetch`，见本文件测试模块）：内存分页 +
-//   内存条目，与 live 实现同一 trait——换适配器即换数据源，无需改编排，是真实接缝。
-// 政策（ADR-0003 日志格式）：
-// - MAX_PAGES 截断 vs 游标推进：见 `collect_pull_ids` 与 `pull_items_with` 的游标注释；
-// - 未知 stream_id：见 `UnknownStreamDecision::Skip`（静默 continue）；
-// - 逐条落盘链经 Verdict 唯一入口 `verdict_for_remote`：见 `apply_remote_item`。
-// 本缝合不碰 `run_with_cycle` / `push_queue` / `with_auth_retry`（推送优先与 LWW），
-// 不碰刷新生命周期与 Verdict 推导内部。
+// ==================== 拉取管线 PullFetch 抽象 ====================
 
 /// 拉取管线的抓取面：订阅列表、增量 ID 分页、条目正文三段抓取（单一注入点）。
 ///
@@ -438,7 +424,6 @@ async fn sync_subscriptions(
     auth: &str,
     cycle: &str,
 ) -> Result<usize, GReaderError> {
-    // Live 适配器经 `PullFetch` 缝合面取数；纯解析仍在 greader.rs（ADR-0002）。
     let fetch = LivePullFetch {
         http,
         base: &acct.server_url,
@@ -449,9 +434,7 @@ async fn sync_subscriptions(
     apply_subscriptions(state, &subs).await
 }
 
-/// 订阅对账的落盘段：纯 DB 应用（`find_or_create_group_by_remote` /
-/// `get_source_by_remote_id` 调用点语义不变，SQL 未动）。
-/// 经 `PullFetch` 注入订阅数据后，live 与 fixture 走同一落盘路径。
+/// 将订阅列表对账写入本地分组与订阅源表。
 async fn apply_subscriptions(
     state: &AppState,
     subs: &[greader::GSubscription],
@@ -512,7 +495,7 @@ struct SourceIdentity {
     source_url: String,
 }
 
-/// 未知 stream_id 的命名决策点（政策显式化，同步结果不变）。
+/// 未知 stream_id 的处理策略。
 ///
 /// 背景（ADR-0002 §3）：远端条目按 `origin.streamId` 回填本地订阅源；订阅对账
 /// (`sync_subscriptions`) 与拉取是同一周期内先后两步，若某流尚未在本地建源
@@ -632,8 +615,6 @@ async fn pull_items(
     auth: &str,
     cycle: &str,
 ) -> Result<(usize, Vec<String>), GReaderError> {
-    // Live 适配器经 `PullFetch` 缝合面进入可注入编排核心；行为见 `pull_items_with`。
-    // `cycle` 经 LivePullFetch context 透传到 greader sends（日志关联；拉取语义不变）。
     let host = sync_host(acct);
     let fetch = LivePullFetch {
         http,
@@ -649,7 +630,7 @@ async fn pull_items(
 /// - 上下文装载（`greader.last_sync` 游标 / `stream_map` / 规则引擎）；
 ///   首同步无游标时回溯 `FIRST_SYNC_WINDOW_SECS`（180 天，ADR-0002 §3）；
 /// - ID 与正文两段抓取经 `PullFetch` 注入（live 与 fixture 同一路径）；
-/// - 逐条落盘经 `apply_remote_item`（P2 Verdict 唯一入口；未知流 Skip 政策见
+/// - 逐条落盘经 `apply_remote_item`（Verdict 唯一入口；未知流 Skip 政策见
 ///   `resolve_pull_source`，不计数、不记日志）；
 /// - 返回（新增行数，匹配通知规则的文章标题列表）。
 async fn pull_items_with<F: PullFetch + Sync>(
@@ -694,7 +675,6 @@ async fn pull_items_with<F: PullFetch + Sync>(
 
     let mut new_count = 0usize;
     let mut notified: Vec<String> = Vec::new();
-    // contents 按 CONTENTS_BATCH 分块（请求体大小政策）。
     for chunk in ids.chunks(CONTENTS_BATCH) {
         let items = fetch.fetch_contents(chunk).await?;
         let conn = state.db.lock().await;
@@ -761,15 +741,11 @@ mod tests {
 
     #[test]
     fn rule_flags_apply_on_top_of_server_state() {
-        // 远端裁决唯一入口 `verdict_for_remote` 的行状态语义：
-        // 规则标记在服务端 LWW 之上叠加，hide 唯一折叠为已读，notify 不改行。
-        // 设定：hide 规则命中，服务端为未读/未加星
         let (_c, hide_engine) = mem_engine(
             "hide-me-xyz",
             RuleTargetField::Content,
             RuleActionType::Hide,
         );
-        // 操作：远端路由一次裁决
         let v = crate::services::article::verdict_for_remote(
             Some(&hide_engine),
             1,
@@ -782,14 +758,11 @@ mod tests {
             false,
             false,
         );
-        // 验证：隐藏与已读同时置位
         assert!(v.hidden && v.has_been_read);
 
-        // 设定：服务端已为已读/已加星，quiet 规则（空引擎）
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let quiet = crate::rules::RuleEngine::load(&conn).unwrap();
-        // 操作：远端路由一次裁决
         let v = crate::services::article::verdict_for_remote(
             Some(&quiet),
             1,
@@ -802,16 +775,13 @@ mod tests {
             true,
             true,
         );
-        // 验证：服务端状态原样保留
         assert!(v.has_been_read && v.starred && !v.hidden && !v.notify);
 
-        // 设定：服务端为未读，仅匹配通知规则（无状态修改）
         let (_c3, notify_engine) = mem_engine(
             "notify-me-xyz",
             RuleTargetField::Content,
             RuleActionType::Notify,
         );
-        // 操作：远端路由一次裁决
         let v = crate::services::article::verdict_for_remote(
             Some(&notify_engine),
             1,
@@ -824,11 +794,10 @@ mod tests {
             false,
             false,
         );
-        // 验证：仅通知，行状态保持不变
         assert!(v.notify && !v.has_been_read && !v.hidden && !v.starred);
     }
 
-    // ==================== candidate 3 缝合证明：live vs fixture 双适配器 ====================
+    // ==================== live vs fixture 双适配器 ====================
     //
     // `PullFetch` 是拉取管线唯一的抓取面；`LivePullFetch`（生产）与
     // `FixturePullFetch`（此处测试）是其两种实现。以下用例证明截断/游标/未知流政策与
@@ -948,7 +917,6 @@ mod tests {
 
     #[test]
     fn pull_seam_has_live_and_fixture_adapters() {
-        // 设定：live（薄委托，本用例不发请求）与 fixture（内存）两种适配器
         let client = reqwest::Client::new();
         let live = LivePullFetch {
             http: &client,
@@ -957,17 +925,14 @@ mod tests {
             cycle: "c-seam",
         };
         let fixture = FixturePullFetch::empty();
-        // 操作：同一泛型约束接纳两者（编译期即证明单缝合面）
         assert_is_pull_fetch(&live);
         assert_is_pull_fetch(&fixture);
-        // 验证：空 fixture 抓取面为空（终页语义）
         let (ids, cont) = tauri::async_runtime::block_on(fixture.fetch_ids_page(0, None)).unwrap();
         assert!(ids.is_empty() && cont.is_none());
     }
 
     #[test]
     fn pull_collect_truncates_at_max_pages() {
-        // 设定：页页 pending（MAX_PAGES + 3 页，每页 1 id，continuation 永不为 None）
         let pages: Vec<(Vec<String>, Option<String>)> = (0..MAX_PAGES + 3)
             .map(|i| (vec![format!("id-{i}")], Some("more".to_string())))
             .collect();
@@ -977,16 +942,13 @@ mod tests {
             subs: Vec::new(),
             next_page: std::sync::Mutex::new(0),
         };
-        // 操作：经同一 `collect_pull_ids` 收集
         let ids = tauri::async_runtime::block_on(collect_pull_ids(&fixture, 123, "c-trunc", "h"))
             .unwrap();
-        // 验证：恰好在 MAX_PAGES 处截断
         assert_eq!(ids.len(), MAX_PAGES);
     }
 
     #[test]
     fn pull_apply_skips_unknown_stream_and_keeps_chain() {
-        // 设定：内存库 + 已知源 + 空引擎（quiet）
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let s = crate::db::insert_source(&conn, "https://s.example/feed", "S", None, None).unwrap();
@@ -1002,7 +964,6 @@ mod tests {
         )]
         .into_iter()
         .collect();
-        // 操作：未知流条目
         let ghost = greader::GItem {
             remote_id: "g1".into(),
             stream_id: "feed/ghost".into(),
@@ -1014,13 +975,11 @@ mod tests {
             read: false,
             starred: false,
         };
-        // 验证：Skip 决策（Ok(None)，无写行、无计数）
         assert_eq!(
             apply_remote_item(&conn, &map, &engine, &ghost).unwrap(),
             None
         );
         assert_eq!(crate::db::item_count(&conn).unwrap(), 0);
-        // 操作：已知流条目（服务端未读叠加 quiet 引擎）
         let known = greader::GItem {
             remote_id: "k1".into(),
             stream_id: "feed/known".into(),
@@ -1032,13 +991,11 @@ mod tests {
             read: false,
             starred: false,
         };
-        // 验证：落盘链完整（新建行，无通知）
         assert_eq!(
             apply_remote_item(&conn, &map, &engine, &known).unwrap(),
             Some((true, None))
         );
         assert_eq!(crate::db::item_count(&conn).unwrap(), 1);
-        // 操作：同一远端重放（更新路径，不新建）
         assert_eq!(
             apply_remote_item(&conn, &map, &engine, &known).unwrap(),
             Some((false, None))
@@ -1047,7 +1004,6 @@ mod tests {
 
     #[test]
     fn pull_end_to_end_fixture_counts_notified_and_cursor() {
-        // 设定：内存 AppState + 已知源 + Notify 规则（命中 c1）
         let state = mem_state();
         tauri::async_runtime::block_on(async {
             let conn = state.db.lock().await;
@@ -1068,7 +1024,6 @@ mod tests {
             )
             .unwrap();
         });
-        // 设定：fixture 单页 3 id → 已知朴素 / 未知流 / 已知命中通知
         let fixture = FixturePullFetch {
             id_pages: vec![(
                 vec!["a1".to_string(), "b1".to_string(), "c1".to_string()],
@@ -1103,14 +1058,11 @@ mod tests {
             subs: Vec::new(),
             next_page: std::sync::Mutex::new(0),
         };
-        // 操作：经同一 `pull_items_with` 全链路
         let (new_count, notified) =
             tauri::async_runtime::block_on(pull_items_with(&state, &fixture, "c-e2e", "h-e2e"))
                 .unwrap();
-        // 验证：未知流跳过不计数；两已知新建；通知仅命中 c1
         assert_eq!(new_count, 2);
         assert_eq!(notified, vec!["Ping".to_string()]);
-        // 验证：游标已推进（政策：无论拉到与否一律到 now）
         let cursor: i64 = tauri::async_runtime::block_on(async {
             let conn = state.db.lock().await;
             crate::db::get_state(&conn, "greader.last_sync")
@@ -1124,7 +1076,6 @@ mod tests {
 
     #[test]
     fn subs_apply_maps_groups_and_sources_through_seam() {
-        // 设定：空库 AppState + fixture 两订阅（一带分组，一无分组）
         let state = mem_state();
         let fixture = FixturePullFetch {
             id_pages: Vec::new(),
@@ -1147,10 +1098,8 @@ mod tests {
             ],
             next_page: std::sync::Mutex::new(0),
         };
-        // 操作：fixture 取数 → 同一 `apply_subscriptions` 落盘
         let subs = tauri::async_runtime::block_on(fixture.fetch_subscriptions()).unwrap();
         let n = tauri::async_runtime::block_on(apply_subscriptions(&state, &subs)).unwrap();
-        // 验证：计数与 DB 行（分组映射 + 远端对齐）
         assert_eq!(n, 2);
         tauri::async_runtime::block_on(async {
             let conn = state.db.lock().await;

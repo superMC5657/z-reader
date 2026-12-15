@@ -117,14 +117,12 @@ function openViewMenu(e: MouseEvent) {
 
 <template>
   <section class="article-list">
-    <!-- Apple macOS 统一工具栏 -->
     <header class="toolbar" data-tauri-drag-region>
       <div class="scope" data-tauri-drag-region>
         <h2 data-tauri-drag-region>{{ scopeTitle }}</h2>
         <Badge v-if="data.unreadOf(data.scope)" variant="track" :value="data.unreadOf(data.scope)" />
       </div>
 
-      <!-- 分段过滤器控件 -->
       <SegmentedControl
         class="filter-seg"
         :model-value="app.s.filterType"
@@ -134,16 +132,13 @@ function openViewMenu(e: MouseEvent) {
 
       <div class="spacer" data-tauri-drag-region></div>
 
-      <!-- 右侧操作按钮组 -->
       <div class="toolbar-actions">
-        <!-- Apple Spotlight 胶囊搜索框 -->
         <SearchInput
           :model-value="data.search"
           :placeholder="t('toolbar.search')"
           @search="data.search_"
         />
 
-        <!-- 全部标为已读 -->
         <button
           class="f-icon-btn toolbar-btn"
           :title="t('toolbar.markAllRead')"
@@ -152,7 +147,6 @@ function openViewMenu(e: MouseEvent) {
           <Icon name="checkmark-circle" :size="17" />
         </button>
 
-        <!-- 视图切换器：分段控制器（宽屏模式 >= 640px） -->
         <SegmentedControl
           class="view-switch wide-view-switch"
           :model-value="activeView"
@@ -160,7 +154,6 @@ function openViewMenu(e: MouseEvent) {
           @update:model-value="(v: any) => app.patch({ view: v })"
         />
 
-        <!-- 视图切换器：单下拉按钮（紧凑模式 < 640px） -->
         <button
           class="f-icon-btn toolbar-btn compact-view-btn"
           :title="t(`toolbar.views.${activeView}`)"
@@ -171,15 +164,12 @@ function openViewMenu(e: MouseEvent) {
       </div>
     </header>
 
-    <!-- 列表主体容器 -->
     <div ref="listBody" class="list-body">
-      <!-- 加载中状态 -->
       <div v-if="data.loading && !data.items.length" class="state">
         <Icon name="arrow-clockwise" :size="28" color="var(--accent)" class="spin" />
         <p>{{ t('common.loading') }}</p>
       </div>
 
-      <!-- 空内容状态 -->
       <EmptyState
         v-else-if="!data.items.length"
         icon="tray-stack"
@@ -187,7 +177,6 @@ function openViewMenu(e: MouseEvent) {
         :description="t('common.emptyHint')"
       />
 
-      <!-- 信息流各视图呈现 -->
       <component
         :is="{ cards: CardsView, magazine: MagazineView, list: ListView }[activeView]"
         v-else

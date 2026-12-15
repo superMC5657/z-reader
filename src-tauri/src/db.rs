@@ -18,7 +18,6 @@ mod rules;
 mod schema;
 mod sync;
 
-// 窄壳：仅重导出各域公共 interface（glob 下无重名符号）。
 pub use catalog::*;
 pub use items::*;
 pub use rules::*;
@@ -46,8 +45,6 @@ mod tests {
             )
             .unwrap();
         }
-        // 给定：按时间从新到旧排序（published_at 5..1）
-        // 当：以每页 2 条进行分页获取时
         let page = |offset| {
             get_items(
                 &conn,
@@ -60,7 +57,6 @@ mod tests {
             .unwrap()
         };
         let (p0, p1, p2) = (page(0), page(2), page(4));
-        // 那么：各页平铺完整列表，无重叠且无遗漏
         let ids = |v: Vec<Item>| v.into_iter().map(|i| i.guid).collect::<Vec<_>>();
         assert_eq!(ids(p0), vec!["g5".to_string(), "g4".to_string()]);
         assert_eq!(ids(p1), vec!["g3".to_string(), "g2".to_string()]);
@@ -92,9 +88,7 @@ mod tests {
         )
         .unwrap();
 
-        // 给定：FTS 路径不可用（缺失索引模拟 MATCH 真实拒绝）
-        // 当/那么：公共 get_items 经 warn 后回退到 LIKE，作者和摘要仍被匹配
-        //（行为经 items cohesive interface 进入；canonical 覆盖见 items::tests）
+        // 缺失索引模拟 MATCH 拒绝，验证回退到 LIKE 后作者/摘要/正文/标题仍可匹配
         conn.execute("DROP TABLE items_fts", []).unwrap();
         for q in ["Austen", "unique-summary-xyz", "boring", "plain"] {
             let found = get_items(
@@ -117,16 +111,12 @@ mod tests {
         let s =
             insert_source(&conn, "https://example.com/1", "Source 1", None, None).expect("insert");
 
-        // 给定：一次附带原因的失败抓取
         mark_source_fetched(&conn, s.id, false, Some("HTTP 503")).expect("mark failed");
-        // 那么：错误计数递增且错误原因被持久化
         let fetched = get_source(&conn, s.id).expect("get source");
         assert_eq!(fetched.error_count, 1);
         assert_eq!(fetched.last_error.as_deref(), Some("HTTP 503"));
 
-        // 给定：后续成功抓取
         mark_source_fetched(&conn, s.id, true, None).expect("mark ok");
-        // 那么：计数器清零且过期的错误原因被清除
         let fetched = get_source(&conn, s.id).expect("get source");
         assert_eq!(fetched.error_count, 0);
         assert_eq!(fetched.last_error, None);
@@ -546,7 +536,6 @@ mod tests {
 
     #[test]
     fn migration_chain_v1_seed_upgrades_to_current() {
-        // 给定：v1 时代的手工 schema（含一行分组/源/文章），user_version=1
         let path = temp_db_path("v1");
         {
             let conn = Connection::open(&path).unwrap();
@@ -563,9 +552,7 @@ mod tests {
             )
             .unwrap();
         }
-        // 当：经 open 逐版迁移时
         let conn = open(&path).unwrap();
-        // 那么：版本升到 CURRENT，旧数据可用，各版产物就绪
         let v: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
@@ -613,9 +600,6 @@ mod tests {
 
     #[test]
     fn fts_match_query_quotes_and_injection() {
-        // 行为版（经公共 get_items；
-        // canonical 断言见 items::tests::fts_quoting_is_literal_through_get_items）：
-        // 分词 AND + 引号转义 + 空白归一 + 注入中和，一律经查询行为验证。
         let conn = Connection::open_in_memory().expect("init db");
         migrate_for_tests(&conn).expect("migrate");
         let s = insert_source(&conn, "https://e.example", "E", None, None).expect("source");
@@ -709,13 +693,9 @@ mod tests {
         )
         .unwrap();
 
-        // 给定：FTS 引号转义使任何用户输入都无法破坏 MATCH（见上），
-        // 以缺失索引模拟 MATCH 真实拒绝；拒绝本身为内部细节，
-        // 公共路径经 warn 后回退到 LIKE，结果正确
-        //（canonical 覆盖见 items::tests::fts_rejection_falls_back_to_like_through_get_items）
+        // 缺失索引模拟 MATCH 拒绝，验证回退到 LIKE 后结果正确
         conn.execute("DROP TABLE items_fts", []).unwrap();
 
-        // 公共路径经 warn 后回退到 LIKE，结果正确
         let found = get_items(
             &conn,
             &GetItemsParams {

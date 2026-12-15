@@ -38,7 +38,6 @@ async function loadSyncStatus() {
 
 async function doSyncLogin() {
   syncErrorMsg.value = ''
-  // 表单形状校验归 settings store 所有，tab 只做薄适配（文案 key 不变）。
   if (!validateSyncLoginInput({ serverUrl: syncServerUrl.value, username: syncUsername.value, password: syncPassword.value })) {
     syncErrorMsg.value = t('settings.sync.errorRequired')
     return
@@ -77,7 +76,6 @@ async function doSyncNow() {
 }
 
 function askSyncDisconnect() {
-  // 断开确认走面板全局 ConfirmModal（面板内与删源/删规则同一确认面）。
   requestDestructiveConfirm(requestConfirm, {
     title: t('settings.sync.disconnect'),
     message: t('settings.sync.confirmDisconnect'),

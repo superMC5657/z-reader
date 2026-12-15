@@ -219,7 +219,6 @@ pub async fn refresh_single_source(
         cycle,
     } = ctx;
     let mut out = SourceRefreshOutcome::default();
-    // 日志仅输出主机名。
     let (host, _) = crate::net::sanitize_url(url);
 
     // 1. 抓取与解析（纯网络阶段，绝不持有数据库锁）。
@@ -396,23 +395,19 @@ mod tests {
 
     #[test]
     fn promote_store_lifts_inserted_and_notified() {
-        // 给定：feed 存库结果
         let s = crate::feed::StoreOutcome {
             inserted: 2,
             notified: vec!["a".into()],
         };
-        // 当：纯提升时
         let out = promote_store(&s);
-        // 那么：成功态原样提升，无失败标记
         assert_eq!(out.inserted, 2);
         assert_eq!(out.notified, vec!["a".to_string()]);
         assert!(!out.failed && out.error_kind.is_none());
     }
 
-    /// 存库段：内存库 + RSS fixture（含双源/缺 summary），与 #1 verdict 一致且重入幂等。
+    /// 存库段：内存库 + RSS fixture（含双源/缺 summary），与 verdict 语义一致且重入幂等。
     #[test]
     fn store_parsed_memdb_matches_verdict_and_idempotent() {
-        // 给定：内存库 + 订阅源 + 规则（拆分关键词标已读，摘要侧命中通知）
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let s = crate::db::insert_source(&conn, "https://s.example/feed", "S", None, None).unwrap();
@@ -460,7 +455,6 @@ mod tests {
         let g2 = parsed.entries.iter().find(|e| e.guid == "g2").unwrap();
         assert!(g2.summary.is_none(), "g2 missing summary");
 
-        // 当：经存库段入口写入（跳过抓取，favicon_dir=None 跳过补图标无网络）
         let db = tokio::sync::Mutex::new(conn);
         let client = reqwest::Client::new();
         let out1 = tauri::async_runtime::block_on(store_parsed(
@@ -483,11 +477,9 @@ mod tests {
             0,
         ))
         .unwrap();
-        // 那么：新增 2，通知命中 g1（含 notify-xyz），未失败
         assert!(!out1.failed, "store should succeed");
         assert_eq!(out1.inserted, 2);
         assert_eq!(out1.notified, vec!["First".to_string()]);
-        // 与 #1 verdict 一致：g1 拆分关键词已读，g2 未读
         {
             let guard = db.try_lock().expect("lock");
             let first: bool = guard
@@ -505,7 +497,6 @@ mod tests {
                 != 0;
             assert!(!second, "g2 should stay unread");
         }
-        // 当：二次重入同一 ParsedFeed 时
         let out2 = tauri::async_runtime::block_on(store_parsed(
             StoreSpec {
                 db: &db,
@@ -526,7 +517,6 @@ mod tests {
             0,
         ))
         .unwrap();
-        // 那么：幂等 inserted==0（IGNORE），未失败
         assert_eq!(out2.inserted, 0);
         assert!(!out2.failed);
     }

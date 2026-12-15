@@ -42,7 +42,7 @@ export function shouldAutoFetchArticle(
 
 /**
  * 阅读器自动抓取的视图局部控制器：失败集合只活在当前视图实例里，
- * 不进 store、不持久化，切走即忘。行为与原内联实现逐行等价。
+ * 不进 store、不持久化，切走即忘。
  *
  * 陈旧语义与 data store 的 paint+rollback+reload 共用一个深度：
  * 抓取是“读后写”（fetchFullContent 落库再重读），写真相仍归 data，

@@ -25,9 +25,7 @@ const app = useAppStore()
       <p class="about-ver">{{ t('settings.about.version') }} {{ app.s.version }}</p>
       <p class="about-desc">{{ t('settings.about.desc') }}</p>
 
-      <!-- 检查更新模块 -->
       <div class="updater-box">
-        <!-- 空闲状态 -->
         <div v-if="updateState.status === 'idle'" class="updater-action">
           <button class="f-btn compact-updater-btn" @click="checkForUpdates()">
             <Icon name="refresh" :size="13" />
@@ -35,13 +33,11 @@ const app = useAppStore()
           </button>
         </div>
 
-        <!-- 检查中状态 -->
         <div v-else-if="updateState.status === 'checking'" class="updater-status checking">
           <Icon name="refresh" :size="14" class="spinning" />
           <span>{{ t('settings.about.checking') }}</span>
         </div>
 
-        <!-- 已是最新状态 -->
         <div v-else-if="updateState.status === 'up-to-date'" class="updater-status up-to-date">
           <Badge variant="success">
             <Icon name="checkmark" :size="13" color="var(--success)" style="margin-right: 4px;" />
@@ -53,7 +49,6 @@ const app = useAppStore()
           </button>
         </div>
 
-        <!-- 有新版本可用状态 -->
         <div v-else-if="updateState.status === 'available'" class="updater-available-card">
           <div class="update-badge-row">
             <Badge variant="tint">{{ t('settings.about.newVersion') }} v{{ updateState.newVersion }}</Badge>
@@ -65,7 +60,6 @@ const app = useAppStore()
           </button>
         </div>
 
-        <!-- 下载中状态 -->
         <div v-else-if="updateState.status === 'downloading'" class="updater-downloading">
           <div class="progress-info">
             <span>{{ t('settings.about.downloading') }}…</span>
@@ -76,7 +70,6 @@ const app = useAppStore()
           </div>
         </div>
 
-        <!-- 下载完成：准备重启状态 -->
         <div v-else-if="updateState.status === 'downloaded'" class="updater-status ready">
           <Badge variant="success">
             <Icon name="checkmark" :size="13" color="var(--success)" style="margin-right: 4px;" />
@@ -87,7 +80,6 @@ const app = useAppStore()
           </button>
         </div>
 
-        <!-- 更新出错状态 -->
         <AlertBanner
           v-else-if="updateState.status === 'error'"
           type="error"

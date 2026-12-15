@@ -59,11 +59,8 @@ mod tests {
 
     #[test]
     fn login_saves_account_after_subscriptions() {
-        // 给定：空设置文件（subscriptions 已在调用方成功）
         let path = temp_settings("login");
-        // 当：收尾保存账户时
         complete_login(&path, login_acct("hunter2")).unwrap();
-        // 那么：账户落盘且凭据可经 load 回填（磁盘 JSON 本体脱敏）
         let loaded = crate::settings::load(&path);
         let acct = loaded.sync_account.expect("account saved");
         assert_eq!(acct.username, "u");
@@ -75,7 +72,6 @@ mod tests {
 
     #[test]
     fn logout_order_clears_account_secret_session_queue() {
-        // 给定：临时设置（含账户凭据）+ 内存库预置队列
         let path = temp_settings("logout");
         crate::settings::save(
             &path,
@@ -120,10 +116,8 @@ mod tests {
             1
         );
         assert_eq!(crate::db::queue_len(&conn).unwrap(), 1);
-        // 当：按全序退出时
         let fired = std::cell::Cell::new(false);
         apply_logout(&path, &conn, || fired.set(true)).unwrap();
-        // 那么：账户 None、secret 清、会话清、队列 0
         assert!(crate::settings::load(&path).sync_account.is_none());
         let secrets_raw = std::fs::read_to_string(path.with_file_name("secrets.json")).unwrap();
         assert!(!secrets_raw.contains("hunter2"));

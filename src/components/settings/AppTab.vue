@@ -43,7 +43,6 @@ function toggleViewConfig(bit: number, val: boolean) {
 <template>
   <div class="settings-tab-pane">
     <div class="grouped-inset-box">
-      <!-- 主题外观 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.theme') }}</span>
@@ -55,7 +54,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 默认视图 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.view') }}</span>
@@ -67,7 +65,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 阅读模式 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.readerMode') }}</span>
@@ -79,7 +76,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 界面语言 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.language') }}</span>
@@ -91,7 +87,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 界面缩放 / 分辨率 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.uiScale') }}</span>
@@ -109,7 +104,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 字体大小滑块 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.fontSize') }}</span>
@@ -126,7 +120,6 @@ function toggleViewConfig(bit: number, val: boolean) {
         />
       </div>
 
-      <!-- 后台刷新间隔 -->
       <div class="grouped-inset-row">
         <div class="label-box">
           <span class="label-title">{{ t('settings.app.fetchInterval') }}</span>
@@ -142,7 +135,6 @@ function toggleViewConfig(bit: number, val: boolean) {
       </div>
     </div>
 
-    <!-- 视图配置开关 -->
     <div class="grouped-inset-box">
       <div class="grouped-inset-row">
         <div class="label-box">

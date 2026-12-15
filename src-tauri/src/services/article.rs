@@ -227,12 +227,10 @@ mod tests {
 
     #[test]
     fn empty_engine_yields_quiet_verdict() {
-        // 给定：空引擎（quiet）与缺失引擎
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let engine = RuleEngine::load(&conn).unwrap();
         assert!(engine.is_empty());
-        // 当：本地路由以 quiet / None 求裁决
         let quiet = verdict_for_local(
             Some(&engine),
             1,
@@ -255,14 +253,12 @@ mod tests {
             None,
             None,
         );
-        // 那么：均为全 false（无行状态变更、无通知）
         for v in [quiet, missing] {
             assert!(
                 !v.has_been_read && !v.starred && !v.hidden && !v.notify,
                 "quiet verdict: {v:?}"
             );
         }
-        // 当：远端路由以 quiet 叠加服务端状态
         let keep = verdict_for_remote(
             Some(&engine),
             1,
@@ -275,7 +271,6 @@ mod tests {
             true,
             true,
         );
-        // 那么：服务端状态原样保持
         assert!(keep.has_been_read && keep.starred && !keep.hidden && !keep.notify);
     }
 
@@ -326,14 +321,12 @@ mod tests {
     /// (1) 拆分关键词三路皆已读：content=<p>alpha</p> + summary=beta，规则 `alpha beta`。
     #[test]
     fn verdict_parity_split_keyword_three_routes_mark_read() {
-        // 给定：正文规则 `alpha beta`（Content 域，标记已读）
         let (_conn, engine) = mem_engine(
             "alpha beta",
             RuleTargetField::Content,
             RuleActionType::MarkRead,
         );
         let engine_opt = Some(&engine);
-        // 当：三路分别以各自归一化文本求裁决
         // feed 路：双源原文；sync 路：上游合并体原文；backfill 路：DB 行双源走同一本地路由
         let feed = verdict_for_local(
             engine_opt,
@@ -369,7 +362,6 @@ mod tests {
             None,
             None,
         );
-        // 那么：三路皆 mark_read（has_been_read 置位、无隐藏无星标）
         for v in [feed, sync, backfill] {
             assert!(v.has_been_read, "split keyword should mark read: {v:?}");
             assert!(!v.hidden && !v.starred);
@@ -379,14 +371,12 @@ mod tests {
     /// (2) summary-only 命中：关键词仅出现在摘要侧，拼接后仍需命中。
     #[test]
     fn verdict_parity_summary_only_hits() {
-        // 给定：仅摘要含关键词的规则
         let (_conn, engine) = mem_engine(
             "beta-only-xyz",
             RuleTargetField::Content,
             RuleActionType::MarkRead,
         );
         let engine_opt = Some(&engine);
-        // 当：正文不含关键词的三路裁决
         let feed = verdict_for_local(
             engine_opt,
             1,
@@ -421,7 +411,6 @@ mod tests {
             None,
             None,
         );
-        // 那么：三路皆已读（summary 信号未丢失）
         for v in [feed, sync, backfill] {
             assert!(v.has_been_read, "summary-only should hit: {v:?}");
         }
@@ -430,14 +419,12 @@ mod tests {
     /// (3) hide→read 三路皆折叠：隐藏规则同时置位 hidden 与已读。
     #[test]
     fn verdict_parity_hide_folds_to_read_three_routes() {
-        // 给定：隐藏规则
         let (_conn, engine) = mem_engine(
             "secret-hide-xyz",
             RuleTargetField::Content,
             RuleActionType::Hide,
         );
         let engine_opt = Some(&engine);
-        // 当：三路裁决
         let feed = verdict_for_local(
             engine_opt,
             1,
@@ -472,7 +459,6 @@ mod tests {
             None,
             None,
         );
-        // 那么：三路 hidden && has_been_read（唯一折叠点生效）
         for v in [feed, sync, backfill] {
             assert!(v.hidden && v.has_been_read, "hide must fold to read: {v:?}");
         }
@@ -481,7 +467,6 @@ mod tests {
     /// (4) 服务端 OR 语义：quiet 保持、hide 置位、notify-only 仅通知。
     #[test]
     fn verdict_parity_server_or_semantics() {
-        // 给定：空引擎（quiet）、hide 引擎、notify-only 引擎
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let quiet = RuleEngine::load(&conn).unwrap();
@@ -494,7 +479,6 @@ mod tests {
             RuleActionType::Notify,
         );
 
-        // 当：服务端已读/加星 + quiet 规则
         let keep = verdict_for_remote(
             Some(&quiet),
             1,
@@ -507,10 +491,8 @@ mod tests {
             true,
             true,
         );
-        // 那么：服务端状态原样保持，无隐藏无通知
         assert!(keep.has_been_read && keep.starred && !keep.hidden && !keep.notify);
 
-        // 当：服务端未读 + hide 命中
         let hid = verdict_for_remote(
             Some(&hide_engine),
             1,
@@ -523,10 +505,8 @@ mod tests {
             false,
             false,
         );
-        // 那么：隐藏置位且折叠为已读
         assert!(hid.hidden && hid.has_been_read);
 
-        // 当：服务端未读 + 仅 notify 命中
         let only = verdict_for_remote(
             Some(&notify_engine),
             1,
@@ -539,7 +519,6 @@ mod tests {
             false,
             false,
         );
-        // 那么：仅 notify，不改变行状态
         assert!(only.notify && !only.has_been_read && !only.hidden && !only.starred);
     }
 
@@ -550,11 +529,9 @@ mod tests {
     /// 保证；read/star 走服务端 LWW 覆盖。
     #[test]
     fn verdict_parity_hidden_monotonic_upsert() {
-        // 给定：内存库 + 订阅源
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate_for_tests(&conn).unwrap();
         let s = crate::db::insert_source(&conn, "https://s.example", "S", None, None).unwrap();
-        // 当：先以 hide 裁决写入（read=1, star=0, hidden=1）
         let first = crate::db::upsert_remote_item(
             &conn,
             &crate::db::RemoteItemUpsert {
@@ -574,7 +551,6 @@ mod tests {
         )
         .unwrap();
         assert!(first);
-        // 当：再以 quiet 裁决重 upsert 同一远端（read=0, star=1, hidden=0）
         let second = crate::db::upsert_remote_item(
             &conn,
             &crate::db::RemoteItemUpsert {
@@ -594,7 +570,6 @@ mod tests {
         )
         .unwrap();
         assert!(!second);
-        // 那么：hidden 单调保持 1，read/star 跟随第二次 LWW
         let row = crate::db::get_items(
             &conn,
             &crate::models::GetItemsParams {
